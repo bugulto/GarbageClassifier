@@ -1,179 +1,119 @@
-# Waste Vision: An Industrial Garbage Classification & Analysis Platform
+# Waste Vision
 
-[![Live Demo](https://img.shields.io/badge/Live-Demo-brightgreen?style=for-the-badge&logo=vercel)](https://waste-vision-phi.vercel.app/)
-[![API Backend](https://img.shields.io/badge/Backend-Render-blue?style=for-the-badge&logo=render)](https://garbageclassifier.onrender.com/api)
-[![React](https://img.shields.io/badge/react-%2320232a.svg?style=for-the-badge&logo=react&logoColor=%2361DAFB)](https://react.dev/)
-[![Django](https://img.shields.io/badge/django-%23092E20.svg?style=for-the-badge&logo=django&logoColor=white)](https://www.djangoproject.com/)
-[![PostgreSQL](https://img.shields.io/badge/postgresql-%23316192.svg?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Google Gemini](https://img.shields.io/badge/Gemini-AI-orange?style=for-the-badge&logo=googlegemini)](https://deepmind.google/technologies/gemini/)
+Waste Vision detects waste in images and video, saves annotated results, and lets you ask questions about detection history. It supports six classes: biodegradable, cardboard, glass, metal, paper, and plastic.
 
-## Live Deployments
+[Live demo](https://waste-vision-phi.vercel.app/) · [API health](https://garbageclassifier.onrender.com/api/health/) · [Training and evaluation](./TRAINING.md)
 
-| Service | URL |
-| :--- | :--- |
-| Frontend Application | [https://waste-vision-phi.vercel.app](https://waste-vision-phi.vercel.app) — hosted on Vercel |
-| Backend API | [https://garbageclassifier.onrender.com/api](https://garbageclassifier.onrender.com/api) — hosted on Render |
+![Waste Vision showing annotated detection results](./ss/annoted_results.png)
 
-> **Note:** The backend is hosted on Render's free tier. Uptime monitoring keeps the service warm, so cold starts should not occur during normal usage. However, inference requests may still take 30 seconds or more depending on file size and model complexity.
+## Features
 
----
+- Compare YOLO26 Nano, Faster R-CNN, and SSD300-VGG16 on the same input.
+- Process images or sample video frames with a selected crop region and interval.
+- Browse past jobs, class counts, confidence scores, and annotated images.
+- Ask questions about one job or the shared history using database context and semantic retrieval.
 
-## Project Overview
+## Try the demo
 
-A production-deployed, full-stack **Industrial Waste Classification and Retrieval-Augmented Generation (RAG)** platform. The system ingests image and video uploads, runs object detection to identify and catalog recyclable, biodegradable, and hazardous materials, and exposes a conversational interface for querying classification history.
+Open the [live demo](https://waste-vision-phi.vercel.app/), choose **Image** under **Try a sample**, and select **Analyse Garbage**. For video, review the crop region and snapshot interval before submitting.
 
-Beyond simple detection, the platform acts as an analytical workspace. Classification results are indexed in a PostgreSQL vector database (`pgvector`), enabling a hybrid conversational agent powered by Google Gemini. Operators can query job-specific statistics or analyze global, multi-job waste composition trends using natural language.
+The frontend runs on Vercel and the API on Render. Cold starts and service limits can affect availability. Inference may take 30 seconds or more, depending on file size and model complexity.
 
----
+## Models and contributions
 
-## System Architecture
+I fine-tuned SSD300-VGG16. YOLO26 Nano and Faster R-CNN were trained by the collaborators credited below.
+
+| Model | Trained by | Test mAP@0.5 | Test F1 |
+| :--- | :--- | ---: | ---: |
+| YOLO26 Nano | [@PragsBrags](https://github.com/PragsBrags) | 0.4600 | 0.4900 |
+| Faster R-CNN | [@Aarati-123](https://github.com/Aarati-123) | 0.3826 | 0.5838 |
+| SSD300-VGG16 | [@bugulto](https://github.com/bugulto) | 0.3677 | 0.5256 |
+
+These are the reported test results from model evaluation, on a 0–1 scale. See [TRAINING.md](./TRAINING.md) for dataset details, training settings, validation results, and evaluation plots. Training/evaluation scripts and downloadable model weights are not included yet.
+
+## How it works
 
 ```mermaid
-graph TD
-    User([User / Operator]) -->|Uploads Media / Chats| React[React Frontend - Vercel]
-    React -->|API Request / CORS| Django[Django REST API - Render]
-
-    subgraph Django Orchestration [Django Backend Pipeline]
-        Django -->|1. Extract Frames and Crop| OpenCV[OpenCV Headless]
-        Django -->|2. Dispatch Frames via HTTP| Modal[Serverless GPU Inference - Modal]
-        Django -->|3. Upload Annotated Output| B2[Backblaze B2 Storage]
-        Django -->|4. Store Metadata and Embeddings| DB[(PostgreSQL + pgvector - Supabase)]
-        Django -->|5. Context Retrieval and Chat| Gemini[Google Gemini API]
-    end
-
-    Modal -->|Returns JSON Detections| Django
-    B2 -->|Returns Object Keys| Django
-    Gemini -->|Generates Response| Django
+flowchart LR
+    UI[React frontend] --> API[Django REST API]
+    API --> GPU[Modal GPU inference]
+    API --> Storage[Backblaze B2]
+    API --> DB[(PostgreSQL + pgvector)]
+    API --> Gemini[Gemini]
 ```
 
----
+**Detection:** Django processes uploaded media with OpenCV and sends images or sampled video frames to Modal. The inference service loads the selected detector on demand. Django draws the returned detections, uploads annotated images to B2, and saves job details and counts in PostgreSQL. This keeps model weights out of the API process, while uploads wait for processing to finish.
 
-## Technical Architecture and Engineering Decisions
+**Storage:** Source files and extracted frames use local media storage. Annotated outputs use B2 object keys, with signed URLs generated when results are returned. URLs expire after one hour. B2 is required for annotated outputs, including in local development.
 
-### 1. Serverless GPU Inference via Modal
+**Chat:** Job summaries are embedded with `gemini-embedding-001` into 768-dimensional vectors. Cosine similarity retrieves relevant summaries, which are combined with database statistics for the chat model (`gemini-3.1-flash-lite` by default). Global context includes overall class counts, the latest 20 jobs, and up to three retrieved summaries by default. If embedding fails, the saved detection results remain available, but that job may be missing from semantic retrieval.
 
-Running continuous GPU servers for computer vision inference is cost-prohibitive. Instead, the backend orchestrates a serverless inference pipeline:
+The frontend uses React, JavaScript, and Vite. Django REST Framework handles the application API; Modal exposes the inference endpoint through FastAPI. Chat requests use DRF serializers, while upload and inference fields have manual validation.
 
-- Media is preprocessed locally using `opencv-python-headless` (frame extraction, region-of-interest cropping).
-- Preprocessed frames are dispatched to **Modal**, which runs YOLO models on serverless GPU containers that scale to zero when idle.
-- The Django backend on Render handles only orchestration — no model weights are loaded into its memory, keeping the backend footprint minimal and free-tier compatible.
+## Local setup
 
-### 2. Ephemeral-Safe Cloud Storage via Backblaze B2
+### Requirements
 
-Render's filesystem is ephemeral and resets on every redeploy. To ensure permanent storage of annotated detection outputs:
+- Node.js 22.12+ and Python 3.12+ for the frontend and Django backend. See the [Vite](https://vite.dev/blog/announcing-vite8.html) and [Django](https://docs.djangoproject.com/en/6.0/releases/6.0/) runtime requirements.
+- PostgreSQL with `pgvector`, either locally or on Supabase.
+- A Backblaze B2 bucket and application key with read/write access. Configure the bucket as private for signed access.
+- A deployed Modal inference endpoint with weights in the `gc-models` volume. See [model_registry.py](./modal_app/inference/model_registry.py) for the expected paths. The Modal image uses Python 3.11.
+- A Gemini API key with access to the configured embedding and chat models for RAG/chat.
 
-- Annotated images are uploaded to **Backblaze B2** via an S3-compatible API using `django-storages` and `boto3`.
-- The `ResultImage` model stores only the permanent storage key (e.g. `results/{job_id}/annotated_original.jpg`), never a URL.
-- Signed, time-limited URLs are generated dynamically on every API response via `default_storage.url()`, ensuring links are always valid and never stale regardless of when the job was created.
-- The bucket is private; no annotated image is directly publicly accessible.
+### Backend
 
-### 3. Hybrid RAG with Semantic Embeddings
-
-Every classification job generates a natural-language summary (e.g. *"Job 45 processed demo-video.mp4 using YOLO, detecting 4 cardboard boxes and 2 plastic bottles"*). These summaries are:
-
-- Vectorized using `gemini-embedding-001` and stored in PostgreSQL via the `pgvector` extension as 768-dimensional vectors.
-- Retrieved at query time via cosine similarity search against the user's question embedding.
-- Combined with exact relational database statistics (counts, class summaries, timestamps) and passed together as context to **Gemini 3.1 Flash-Lite**, which generates accurate, grounded responses without hallucination.
-
-### 4. Production-Ready Django Configuration
-
-- Uses `opencv-python-headless` instead of `opencv-python`, avoiding GUI dependency crashes in headless Linux environments.
-- Enforces strict security settings when `DEBUG=False`: SSL redirection, secure cookies, HSTS headers, and dynamic CORS origin validation.
-- Database connections routed through Supabase's PgBouncer transaction-mode pooler (`conn_max_age=0`, `DISABLE_SERVER_SIDE_CURSORS=True`) to avoid connection exhaustion on Render's single-worker deployment.
-- Static files served via WhiteNoise with compressed manifest storage, requiring no separate static file host.
-
-### 5. Type-Safe React Frontend
-
-- Built with Vite for fast development and optimized production builds.
-- `npm run lint` produces zero errors and zero warnings under strict ESLint configuration (`no-unused-vars`, `react-hooks` rules).
-
----
-
-## Model Training and Evaluation
-
-For comprehensive details regarding the dataset, training methodology, evaluation metrics (mAP, F1 Score), and comparative analysis of the object detection models used in this project (YOLO26 Nano, Faster R-CNN, and SSD300-VGG16), please refer to the dedicated **[Model Training Documentation](./TRAINING.md)**.
-
----
-
-## Database Schema
-
-Managed in PostgreSQL (Supabase, with `pgvector` extension enabled):
-
-| Model | Purpose |
-| :--- | :--- |
-| `Job` | Tracks each classification run: input type, model type, filename, status, crop parameters, and video metadata. |
-| `ResultImage` | Stores the B2 storage key for each annotated output image. URL is computed dynamically, never stored. |
-| `Detection` | Individual detected objects: class name, class ID, confidence score, and bounding box coordinates. |
-| `ResultSummary` | Aggregated per-class counts per job, enabling fast SQL summary queries without scanning `Detection` rows. |
-| `RagDocument` | Natural-language job summary paired with its 768-dimensional `pgvector` embedding for semantic retrieval. |
-
----
-
-## API Reference
-
-All endpoints are prefixed under `/api/`.
-
-| Method | Endpoint | Description | Payload / Params |
-| :--- | :--- | :--- | :--- |
-| POST | `/api/upload/` | Ingests image or video, extracts frames, dispatches to Modal inference, saves results. | Multipart form-data: `file`, `model_type`, optional crop params |
-| GET | `/api/results/jobs/` | Lists historical classification jobs with filtering support. | Query params: `input_type`, `model_type`, `status` |
-| GET | `/api/results/jobs/<id>/` | Full job detail including annotated image URLs and per-detection data. | — |
-| POST | `/api/chat/` | Submits a natural language query to the hybrid RAG chatbot. Scoped to a job or global. | JSON: `{ "question": "...", "job_id": null }` |
-
----
-
-## Local Development Setup
-
-### Prerequisites
-
-- Node.js v18+
-- Python 3.10+
-- A [Supabase](https://supabase.com) project with the `pgvector` extension enabled (free tier, no expiry)
-- A [Google Gemini API key](https://aistudio.google.com) (free tier)
-- A [Backblaze B2](https://www.backblaze.com/b2/cloud-storage.html) bucket with a scoped application key (free tier, optional for local dev — falls back to local media storage if B2 env vars are absent)
-- A [Modal](https://modal.com) account with the inference endpoint deployed
-
-### Backend Setup
+From the repository root:
 
 ```bash
 cd backend
 python -m venv venv
-source venv/bin/activate       # Windows: venv\Scripts\activate
+source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Create a `.env` file in `backend/`:
+On Windows, activate the environment with `venv\Scripts\activate`.
+
+Create `backend/.env`:
 
 ```ini
 DEBUG=True
-SECRET_KEY=your-django-secret-key
+SECRET_KEY=replace-with-a-local-secret-key
+DATABASE_URL=postgresql://gc_user:gc_password@localhost:5432/garbage_classifier_db
 
-# Supabase connection string (Project Settings -> Database -> URI)
-DATABASE_URL=postgresql://postgres:[password]@db.[ref].supabase.co:5432/postgres
-
-GEMINI_API_KEY=your-gemini-api-key
 MODAL_INFERENCE_URL=https://your-modal-endpoint.modal.run
+GEMINI_API_KEY=your-gemini-api-key
 
-# Backblaze B2 (optional for local dev)
 B2_KEY_ID=your-b2-key-id
 B2_APPLICATION_KEY=your-b2-application-key
 B2_BUCKET_NAME=your-bucket-name
 B2_REGION=your-bucket-region
 ```
 
+For a local database, run the included Compose service from `backend/`. Its development credentials match the example above:
+
+```bash
+docker compose up -d
+```
+
+For Supabase or another PostgreSQL host, use its connection URL instead. The database account must be allowed to enable the `vector` extension.
+
+Then start Django:
+
 ```bash
 python manage.py migrate
 python manage.py runserver
 ```
 
-### Frontend Setup
+### Frontend
+
+In another terminal, from the repository root:
 
 ```bash
 cd frontend
 npm install
 ```
 
-Create a `.env` file in `frontend/`:
+Create `frontend/.env`:
 
 ```ini
 VITE_API_BASE_URL=http://127.0.0.1:8000/api
@@ -183,32 +123,60 @@ VITE_API_BASE_URL=http://127.0.0.1:8000/api
 npm run dev
 ```
 
----
+### Checks and deployment
+
+From `frontend/`:
+
+```bash
+npm run lint
+npm run build
+```
+
+Automated application tests and CI are still to be added. [modal_app/test.py](./modal_app/test.py) is a manual smoke script that calls the deployed inference endpoint.
+
+For Django deployment, set `DEBUG=False`, `ALLOWED_HOSTS`, and `CORS_ALLOWED_ORIGINS`, provide service credentials, and run `python manage.py collectstatic --noinput`. Static files use WhiteNoise; HTTPS redirects, secure cookies, and HSTS are enabled when debug mode is off.
+
+## API
+
+| Method | Endpoint | Purpose |
+| :--- | :--- | :--- |
+| POST | `/api/upload/` | Process an image or video and save detections. |
+| GET | `/api/results/jobs/` | List jobs; filter by `input_type`, `model_type`, or `status`. |
+| GET | `/api/results/jobs/<job_id>/` | Get a job's metadata, detections, and annotated image URLs. |
+| POST | `/api/chat/` | Ask a question about a job or the shared history. |
+| GET | `/api/health/` | Check that the API responds; this does not check connected services. |
+
+Uploads use multipart form data with `file`, `input_type` (`image` or `video`), and `model_type` (`yolo`, `faster_rcnn`, or `ssd`). Video also requires `interval_seconds` and pixel crop coordinates: `crop_x`, `crop_y`, `crop_width`, and `crop_height`.
+
+Chat accepts JSON:
+
+```json
+{
+  "question": "Which waste class appears most often?",
+  "job_id": null
+}
+```
+
+Set `job_id` to a saved job's ID to scope the question to that job.
 
 ## Screenshots
 
 | View | Preview |
 | :--- | :--- |
-| Upload Page — Image / Video Inference Workspace | ![Upload Page](ss/upload_page.png) |
-| Upload Page — Annotated Results After Inference | ![Annotated Results](ss/annoted_results.png) |
-| Job History — Browsable Classification Log | ![History Page](ss/history_page.png) |
-| Job Detail Page — Detections, Annotated Results and job specific Chat | ![Job Detail](ss/job_specific_page.png) |
-| Global Chat — Multi-Job RAG Analytics | ![Global Chat](ss/global_chat.png) |
+| Upload workspace | ![Upload workspace](./ss/upload_page.png) |
+| Job history | ![Job history](./ss/history_page.png) |
+| Job details and chat | ![Job details](./ss/job_specific_page.png) |
+| Global chat | ![Global chat](./ss/global_chat.png) |
 
----
+## Limitations
 
-## Known Limitations
+- History is shared across visitors, with no user authentication or per-user isolation. Use non-sensitive demo inputs.
+- Upload processing is synchronous and depends on external services. Larger videos can take longer to process.
+- Video counts are detections across sampled frames, not unique object counts.
+- Detection errors and incorrect chat answers are possible. Retrieved context helps ground answers but does not prevent hallucinations.
 
-- **Single Gunicorn worker:** The Render free tier provides 512MB RAM. Running multiple workers causes out-of-memory kills due to cumulative process overhead, so the backend runs with `--workers 1`. This is sufficient for a demo workload but would not support meaningful concurrent traffic.
-- **Shared classification history:** There is no user authentication. All visitors share the same job history and RAG knowledge base, which is appropriate for a demo context but would require an auth layer for a multi-tenant production deployment.
-- **Gemini free tier rate limits:** The chatbot uses Gemini 3.1 Flash-Lite on the free tier (500 requests/day). Heavy concurrent usage during a demo session could approach this ceiling.
+## Next steps
 
----
-
-## Future Improvements
-
-- User authentication and per-user job isolation
-- Asynchronous inference using Celery + Redis (non-blocking uploads)
-- Real-time job status updates via WebSocket
-- Analytics dashboard with detection trend charts
-- Expanded RAG knowledge base with disposal guidelines per material class
+- Add automated tests and CI for uploads, history, and failure handling.
+- Move inference to background jobs and add progress updates.
+- Add authentication and per-user history.
