@@ -79,7 +79,8 @@ body {
 .app-shell>main {
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 h1 {

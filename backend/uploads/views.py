@@ -47,10 +47,20 @@ class UploadView(APIView):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
-        if params["input_type"] == "image":
-            return self._handle_image(request, params, job_id, saved_path, original_filename)
+        try:
+            if params["input_type"] == "image":
+                return self._handle_image(request, params, job_id, saved_path, original_filename)
 
-        return self._handle_video(request, params, job_id, saved_path, original_filename)
+            return self._handle_video(request, params, job_id, saved_path, original_filename)
+        finally:
+            try:
+                cleanup_temporary_files(
+                    input_type=params["input_type"],
+                    saved_path=saved_path,
+                    job_id=job_id,
+                )
+            except Exception:
+                logger.warning("Cleanup failed for job %s", job_id, exc_info=True)
 
     def _handle_image(self, request, params, job_id, saved_path, original_filename):
 
@@ -80,15 +90,6 @@ class UploadView(APIView):
                 {"error": f"Failed to save results: {str(error)}"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
-
-        try:
-            cleanup_temporary_files(
-                input_type="image",
-                saved_path=saved_path,
-                job_id=job_id,
-            )
-        except Exception:
-            logger.warning("Cleanup failed for image job %s", job_id, exc_info=True)
 
         return Response(final_data, status=status.HTTP_201_CREATED)
 
@@ -144,14 +145,5 @@ class UploadView(APIView):
                 {"error": f"Failed to save results: {str(error)}"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
-
-        try:
-            cleanup_temporary_files(
-                input_type="video",
-                saved_path=saved_path,
-                job_id=job_id,
-            )
-        except Exception:
-            logger.warning("Cleanup failed for video job %s", job_id, exc_info=True)
 
         return Response(final_data, status=status.HTTP_201_CREATED)
