@@ -81,7 +81,7 @@ class HybridLlamaAnswerService:
 #         )
 
 #         return response.content.strip()
-    
+
 #  Detailed and more practical version for facility operators
 # (
 #     "system",
@@ -96,4 +96,4 @@ class HybridLlamaAnswerService:
 #     "If the user asks about videos, describe what appeared over time in simple terms without listing every frame unless asked. "
 #     "If exact information is not available in the context, say that briefly. "
 #     "Keep answers concise, clear, and facility-friendly."
-# ) 
+# )

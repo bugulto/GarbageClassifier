@@ -4,7 +4,7 @@ import cv2
 
 from django.conf import settings
 from django.core.files.base import ContentFile
-from django.core.files.storage import default_storage, storages
+from django.core.files.storage import storages
 
 
 BBOX_COLOR = (0, 255, 0)
@@ -60,10 +60,7 @@ def draw_detections(image, detections, image_width, image_height):
 
 def create_annotated_image(job_id, source_image_path, detections,
                            image_width, image_height, output_filename=None):
-    """
-    Draws detections on the source image and saves the annotated result.
-    Returns the relative media path to the annotated image.
-    """
+    """Draw detections and return the annotated image's B2 object key."""
     full_source_path = os.path.join(settings.MEDIA_ROOT, source_image_path)
 
     if not os.path.isfile(full_source_path):
@@ -86,7 +83,6 @@ def create_annotated_image(job_id, source_image_path, detections,
  
     storage_key = f"results/{job_id}/{output_filename}"
  
-    # Upload to Backblaze B2 via the b2 storage backend
     b2_storage = storages['b2']
     b2_storage.save(
         storage_key,

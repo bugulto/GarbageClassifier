@@ -20,6 +20,7 @@ class EmbeddingService:
 
         return response.embeddings[0].values
 
+
 # from django.conf import settings
 # from langchain_ollama import OllamaEmbeddings
 

@@ -1,5 +1,5 @@
 from django.db import models
-from django.core.files.storage import default_storage, storages
+from django.core.files.storage import storages
 
 
 class Job(models.Model):
@@ -100,7 +100,7 @@ class ResultImage(models.Model):
         if not self.annotated_image_path:
             return None
         b2_storage = storages['b2']
-        return b2_storage.url(self.annotated_image_path)  # signed temporary URL from cloud storage (BlackBlaze B2 via django-storages)
+        return b2_storage.url(self.annotated_image_path)
 
 
 class Detection(models.Model):

@@ -3,7 +3,6 @@ import os
 from collections import defaultdict
 
 from django.db import transaction
-from django.core.files.storage import default_storage
 
 from .models import Job, ResultImage, Detection, ResultSummary
 from .annotator import create_annotated_image

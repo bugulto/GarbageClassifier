@@ -7,12 +7,7 @@ from .modal_client import call_modal_inference
 
 
 def encode_media_file_to_base64(relative_path):
-    """
-    Converts a file inside MEDIA_ROOT to base64.
-    relative_path example:
-    images/job_id/original.jpg
-    snapshots/job_id/frame_000000_t0.00.jpg
-    """
+    """Encode a path relative to MEDIA_ROOT."""
 
     full_path = os.path.join(settings.MEDIA_ROOT, relative_path)
 
@@ -24,10 +19,6 @@ def encode_media_file_to_base64(relative_path):
 
 
 def build_image_payload(job_id, model_type, image_path):
-    """
-    Builds Modal payload for a single image upload.
-    """
-
     return {
         "job_id": job_id,
         "model_type": model_type,
@@ -42,10 +33,6 @@ def build_image_payload(job_id, model_type, image_path):
 
 
 def build_video_payload(job_id, model_type, snapshots):
-    """
-    Builds Modal payload for video snapshots.
-    """
-
     images = []
 
     for snapshot in snapshots:
@@ -67,10 +54,6 @@ def build_video_payload(job_id, model_type, snapshots):
 
 
 def run_image_inference(job_id, model_type, image_path):
-    """
-    Runs Modal inference for a single image.
-    """
-
     payload = build_image_payload(
         job_id=job_id,
         model_type=model_type,
@@ -81,10 +64,6 @@ def run_image_inference(job_id, model_type, image_path):
 
 
 def run_video_inference(job_id, model_type, snapshots):
-    """
-    Runs Modal inference for all extracted video snapshots.
-    """
-
     payload = build_video_payload(
         job_id=job_id,
         model_type=model_type,

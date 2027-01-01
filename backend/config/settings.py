@@ -139,7 +139,7 @@ STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# Provide comma separated origins for Vercel deployment e.g. "https://myapp.vercel.app,http://localhost:5173"
+# Comma-separated frontend origins.
 CORS_ALLOWED_ORIGINS = os.environ.get("CORS_ALLOWED_ORIGINS", "http://localhost:5173").split(",")
 
 # Storage 
@@ -199,12 +199,9 @@ RAG_TOP_K = int(os.getenv("RAG_TOP_K", 3))
 # Production Security Settings
 
 if not DEBUG:
-    # Enforce HTTPS
     SECURE_SSL_REDIRECT = True
-    # Secure Cookies
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    # HTTP Strict Transport Security (HSTS)
     SECURE_HSTS_SECONDS = 31536000  # 1 year
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True

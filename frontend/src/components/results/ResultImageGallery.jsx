@@ -18,14 +18,14 @@ export const ResultImageGallery = ({ resultImages }) => {
   const getGridStyle = () => {
     if (resultImages.length === 1) return { gridTemplateColumns: '1fr' }
     if (resultImages.length === 2) return { gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }
-    return {} // falls back to default css (minmax 200px)
+    return {}
   }
 
   const getImageHeight = () => {
     if (resultImages.length === 1) return '400px'
     if (resultImages.length === 2) return '280px'
     if (resultImages.length <= 4) return '200px'
-    return undefined // falls back to css default (160px)
+    return undefined
   }
 
   return (

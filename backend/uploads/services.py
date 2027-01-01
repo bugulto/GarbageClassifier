@@ -17,8 +17,6 @@ def validate_upload_request(request):
     input_type = request.data.get("input_type")
     model_type = request.data.get("model_type")
 
-    # --- Basic field checks ---
-
     if not uploaded_file:
         return None, Response(
             {"error": "No file uploaded."},
