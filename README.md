@@ -1,5 +1,7 @@
 # Waste Vision
 
+[![CI](https://github.com/bugulto/GarbageClassifier/actions/workflows/ci.yml/badge.svg)](https://github.com/bugulto/GarbageClassifier/actions/workflows/ci.yml)
+
 Waste Vision detects waste in images and video, saves annotated results, and lets you ask questions about detection history. It supports six classes: biodegradable, cardboard, glass, metal, paper, and plastic.
 
 [Live demo](https://waste-vision-phi.vercel.app/) · [API health](https://garbageclassifier.onrender.com/api/health/) · [Training and evaluation](./TRAINING.md)
@@ -21,7 +23,7 @@ The frontend runs on Vercel and the API on Render. Cold starts and service limit
 
 ## Models and contributions
 
-I fine-tuned SSD300-VGG16. YOLO26 Nano and Faster R-CNN were trained by the collaborators credited below.
+I fine-tuned SSD300-VGG16 and built the Django API, result persistence, Modal inference integration, and RAG/chat pipeline. I also implemented the results, history, and chat interfaces, integrated the frontend with the API, and configured deployment. [@Aarati-123](https://github.com/Aarati-123) contributed to the frontend UI and styling. Model training contributions are listed below.
 
 | Model | Trained by | Test mAP@0.5 | Test F1 |
 | :--- | :--- | ---: | ---: |
@@ -46,7 +48,7 @@ flowchart LR
 
 **Storage:** Source files and extracted frames use local media storage. Annotated outputs use B2 object keys, with signed URLs generated when results are returned. URLs expire after one hour. B2 is required for annotated outputs, including in local development.
 
-**Chat:** Job summaries are embedded with `gemini-embedding-001` into 768-dimensional vectors. Cosine similarity retrieves relevant summaries, which are combined with database statistics for the chat model (`gemini-3.1-flash-lite` by default). Global context includes overall class counts, the latest 20 jobs, and up to three retrieved summaries by default. If embedding fails, the saved detection results remain available, but that job may be missing from semantic retrieval.
+**Chat:** Gemini answers questions using database statistics and job summaries retrieved through pgvector. By default, global context includes overall counts, the latest 20 jobs, and up to three relevant summaries. If embedding fails, detection results are still saved, but the job may be missing from semantic retrieval.
 
 The frontend uses React, JavaScript, and Vite. Django REST Framework handles the application API; Modal exposes the inference endpoint through FastAPI. Chat requests use DRF serializers, while upload and inference fields have manual validation.
 
@@ -123,16 +125,26 @@ VITE_API_BASE_URL=http://127.0.0.1:8000/api
 npm run dev
 ```
 
-### Checks and deployment
+## Testing
+
+Backend tests use an isolated local PostgreSQL/pgvector database and mock external services. From `backend/`, with the virtual environment active:
+
+```bash
+docker compose up -d
+python manage.py test --settings=config.test_settings --noinput
+```
 
 From `frontend/`:
 
 ```bash
+npm test
 npm run lint
 npm run build
 ```
 
-Automated application tests and CI are still to be added. [modal_app/test.py](./modal_app/test.py) is a manual smoke script that calls the deployed inference endpoint.
+[GitHub Actions](./.github/workflows/ci.yml) runs backend tests and frontend tests, lint, and build on pushes and pull requests. CI uses its own database and requires no service credentials or model weights.
+
+## Deployment
 
 For Django deployment, set `DEBUG=False`, `ALLOWED_HOSTS`, and `CORS_ALLOWED_ORIGINS`, provide service credentials, and run `python manage.py collectstatic --noinput`. Static files use WhiteNoise; HTTPS redirects, secure cookies, and HSTS are enabled when debug mode is off.
 
@@ -177,6 +189,5 @@ Set `job_id` to a saved job's ID to scope the question to that job.
 
 ## Next steps
 
-- Add automated tests and CI for uploads, history, and failure handling.
 - Move inference to background jobs and add progress updates.
 - Add authentication and per-user history.
